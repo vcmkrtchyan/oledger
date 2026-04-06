@@ -10,7 +10,7 @@ import (
 	"oledger/internal/models"
 	"oledger/internal/stats"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/mattn/go-sqlite3"
 )
 
 // ErrInvalidLedgerAfterMemberRemoval means deleting this member's transactions would leave
@@ -27,7 +27,7 @@ var ErrTransactionNotFound = errors.New("transaction not found")
 var ErrWalletNotFound = errors.New("wallet not found")
 
 func Open(path string) (*sql.DB, error) {
-	d, err := sql.Open("sqlite", path)
+	d, err := sql.Open("sqlite3", path)
 	if err != nil {
 		return nil, err
 	}

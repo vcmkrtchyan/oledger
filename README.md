@@ -2,7 +2,7 @@
 
 Web app for tracking **wallets**, **members**, and **transactions** (deposits, borrows, returns, withdrawals) with a simple admin login, SQLite storage, and Excel export.
 
-Stack: **Go**, **Gin**, **modernc.org/sqlite** (pure Go, no CGO), HTML templates under `web/`.
+Stack: **Go**, **Gin**, **github.com/mattn/go-sqlite3** (CGO), HTML templates under `web/`.
 
 ---
 
@@ -45,7 +45,7 @@ Note: on Linux, first start may change ownership of the mounted folder to UID `6
 
 ## Run from source
 
-Requires **Go 1.25+** (see `go.mod`). From the repository root:
+Requires **Go 1.25+** (see `go.mod`) and a C toolchain (for `go-sqlite3`, e.g. `build-essential` on Ubuntu). From the repository root:
 
 ```bash
 go run .

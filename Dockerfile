@@ -2,14 +2,14 @@
 FROM golang:1.25-alpine AS builder
 WORKDIR /src
 
-RUN apk add --no-cache ca-certificates git
+RUN apk add --no-cache ca-certificates git build-base
 
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
 ARG DOCKER_BUILD=true
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.dockerBuild=${DOCKER_BUILD}" -o /out/oledger .
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X main.dockerBuild=${DOCKER_BUILD}" -o /out/oledger .
 
 # Run (small Alpine image; su-exec drops root after fixing volume perms)
 FROM alpine:3.21
