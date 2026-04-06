@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · Oledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <a href="/" class="muted" style="font-size:0.875rem">← Wallets</a>
+        <div class="brand" style="margin-top:0.25rem">{{.Wallet.Name}}</div>
+      </div>
+      <form method="post" action="/logout" style="margin:0">
+        <button type="submit" class="btn btn-ghost">Sign out</button>
+      </form>
+    </header>
+
+    {{if .Err}}<div class="error">{{.Err}}</div>{{end}}
+
+    <div class="grid stats">
+      <div class="stat">
+        <div class="label">Cash in wallet</div>
+        <div class="value">{{money .Stats.BalanceInWallet}}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Held outside (borrowed)</div>
+        <div class="value">{{money .Stats.HeldOutsideTotal}}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Total pool worth</div>
+        <div class="value">{{money .Stats.TotalWorth}}</div>
+      </div>
+    </div>
+
+    <section class="members-section">
+      <div class="card members-roster">
+        <div class="members-roster-head">
+          <div class="members-roster-head-text">
+            <h2>Members</h2>
+            <p class="muted members-roster-lead">Balances and share of total pool worth.</p>
+          </div>
+          <button type="button" class="btn-add-member" onclick="openAddMemberModal()" aria-expanded="false" aria-haspopup="dialog" aria-controls="modal-add-member" title="Add member" aria-label="Add member">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+          </button>
+        </div>
+        {{if .Stats.Members}}
+        <div class="members-table-wrap">
+          <table class="members-table">
+            <thead>
+              <tr>
+                <th scope="col" class="members-th-name">Member</th>
+                <th scope="col" class="members-th-num">Share</th>
+                <th scope="col" class="members-th-num">Held outside</th>
+                <th scope="col" class="members-th-num">Of pool</th>
+                <th scope="col" class="members-th-act">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Stats.Members}}
+              <tr class="members-row">
+                <td class="members-td-name">
+                  <span class="member-name-display">{{.Name}}</span>
+                </td>
+                <td class="members-td-num">{{money .Share}}</td>
+                <td class="members-td-num">{{money .HeldOutside}}</td>
+                <td class="members-td-num"><span class="pool-pct-chip">{{printf "%.1f" .SharePct}}%</span></td>
+                <td class="members-td-act">
+                  <span class="members-actions">
+                    <button type="button" class="btn-member-edit" data-member-id="{{.MemberID}}" data-member-name="{{.Name}}" onclick="openEditMemberModal(this)" aria-controls="modal-add-member" aria-haspopup="dialog">Edit</button>
+                    <button type="button" class="btn btn-sm btn-del btn-member-delete" onclick="openDeleteMemberModal(this)"
+                      data-delete-url="/wallets/{{$.Wallet.ID}}/members/{{.MemberID}}/delete"
+                      data-member-name="{{.Name}}"
+                      aria-expanded="false" aria-haspopup="dialog" aria-controls="modal-delete-member">Delete</button>
+                  </span>
+                </td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+        {{else}}
+        <p class="muted members-empty">No members yet — click <strong>+</strong> above to add someone.</p>
+        {{end}}
+      </div>
+    </section>
+
+    <script>
+      var memberModalFocusTarget = null;
+      function resetMemberModalToAdd() {
+        var form = document.getElementById('modal-member-form');
+        if (!form) return;
+        var addAction = form.getAttribute('data-action-add');
+        if (addAction) form.setAttribute('action', addAction);
+        var title = document.getElementById('modal-add-member-title');
+        if (title) title.textContent = 'Add member';
+        var desc = document.getElementById('modal-member-description');
+        if (desc) {
+          desc.textContent = 'New members can deposit, borrow, return funds, and hold a share of this pool.';
+          desc.hidden = false;
+        }
+        var submit = document.getElementById('modal-member-submit');
+        if (submit) submit.textContent = 'Add member';
+        var inp = document.getElementById('mname');
+        if (inp) inp.value = '';
+      }
+      function showMemberModal(openedFromAddButton) {
+        var m = document.getElementById('modal-add-member');
+        var addBtn = document.querySelector('.btn-add-member');
+        if (!m) return;
+        m.hidden = false;
+        document.body.classList.add('modal-open');
+        if (addBtn) {
+          if (openedFromAddButton) {
+            addBtn.setAttribute('aria-expanded', 'true');
+            addBtn.classList.add('is-active');
+          } else {
+            addBtn.setAttribute('aria-expanded', 'false');
+            addBtn.classList.remove('is-active');
+          }
+        }
+        setTimeout(function () {
+          var inp = document.getElementById('mname');
+          if (!inp) return;
+          inp.focus();
+          if (openedFromAddButton) {
+            inp.select();
+          } else {
+            var len = inp.value.length;
+            inp.setSelectionRange(len, len);
+          }
+        }, 0);
+      }
+      function openAddMemberModal() {
+        resetMemberModalToAdd();
+        memberModalFocusTarget = document.querySelector('.btn-add-member');
+        showMemberModal(true);
+      }
+      function openEditMemberModal(triggerBtn) {
+        if (!triggerBtn) return;
+        var mid = triggerBtn.getAttribute('data-member-id');
+        var name = triggerBtn.getAttribute('data-member-name') || '';
+        var form = document.getElementById('modal-member-form');
+        if (!form || !mid) return;
+        var base = form.getAttribute('data-members-base');
+        if (!base) return;
+        form.setAttribute('action', base + '/' + mid + '/rename');
+        var title = document.getElementById('modal-add-member-title');
+        if (title) title.textContent = 'Edit member';
+        var desc = document.getElementById('modal-member-description');
+        if (desc) {
+          desc.textContent = 'Update the display name for this member in the roster and history.';
+          desc.hidden = false;
+        }
+        var submit = document.getElementById('modal-member-submit');
+        if (submit) submit.textContent = 'Save';
+        var inp = document.getElementById('mname');
+        if (inp) inp.value = name;
+        memberModalFocusTarget = triggerBtn;
+        showMemberModal(false);
+      }
+      function closeAddMemberModal() {
+        var m = document.getElementById('modal-add-member');
+        var addBtn = document.querySelector('.btn-add-member');
+        if (!m || m.hidden) return;
+        m.hidden = true;
+        document.body.classList.remove('modal-open');
+        if (addBtn) {
+          addBtn.setAttribute('aria-expanded', 'false');
+          addBtn.classList.remove('is-active');
+        }
+        var back = memberModalFocusTarget || addBtn;
+        if (back) back.focus();
+        memberModalFocusTarget = null;
+        resetMemberModalToAdd();
+      }
+      var deleteMemberTargetName = '';
+      function deleteMemberNameMatchesInput() {
+        var inp = document.getElementById('delete-member-confirm-input');
+        if (!inp) return false;
+        return inp.value.trim() === (deleteMemberTargetName || '').trim();
+      }
+      function updateDeleteMemberSubmitState() {
+        var sub = document.getElementById('delete-member-submit');
+        var ok = deleteMemberNameMatchesInput();
+        if (sub) {
+          sub.disabled = !ok;
+          sub.setAttribute('aria-disabled', ok ? 'false' : 'true');
+        }
+      }
+      function openDeleteMemberModal(btn) {
+        if (!btn) return;
+        var m = document.getElementById('modal-delete-member');
+        var form = document.getElementById('form-delete-member');
+        var disp = document.getElementById('delete-member-name-display');
+        var inp = document.getElementById('delete-member-confirm-input');
+        var url = btn.getAttribute('data-delete-url');
+        if (!m || !form || !disp || !inp || !url) return;
+        deleteMemberTargetName = btn.getAttribute('data-member-name') || '';
+        disp.textContent = deleteMemberTargetName;
+        form.setAttribute('action', url);
+        inp.value = '';
+        updateDeleteMemberSubmitState();
+        m.hidden = false;
+        document.body.classList.add('modal-open');
+        btn.setAttribute('aria-expanded', 'true');
+        btn.classList.add('is-active');
+        setTimeout(function () { inp.focus(); }, 0);
+      }
+      function closeDeleteMemberModal() {
+        var m = document.getElementById('modal-delete-member');
+        if (!m || m.hidden) return;
+        var btn = document.querySelector('.btn-member-delete.is-active');
+        m.hidden = true;
+        document.body.classList.remove('modal-open');
+        deleteMemberTargetName = '';
+        var inp = document.getElementById('delete-member-confirm-input');
+        if (inp) inp.value = '';
+        updateDeleteMemberSubmitState();
+        if (btn) {
+          btn.setAttribute('aria-expanded', 'false');
+          btn.classList.remove('is-active');
+          btn.focus();
+        }
+      }
+      function submitDeleteMemberIfAllowed(ev) {
+        if (!deleteMemberNameMatchesInput()) {
+          ev.preventDefault();
+          return false;
+        }
+        return true;
+      }
+      var deleteTransactionTargetMemberName = '';
+      function deleteTransactionMemberMatchesInput() {
+        var inp = document.getElementById('delete-transaction-confirm-input');
+        if (!inp) return false;
+        return inp.value.trim() === (deleteTransactionTargetMemberName || '').trim();
+      }
+      function updateDeleteTransactionSubmitState() {
+        var sub = document.getElementById('delete-transaction-submit');
+        var ok = deleteTransactionMemberMatchesInput();
+        if (sub) {
+          sub.disabled = !ok;
+          sub.setAttribute('aria-disabled', ok ? 'false' : 'true');
+        }
+      }
+      function openDeleteTransactionModal(btn) {
+        if (!btn) return;
+        var m = document.getElementById('modal-delete-transaction');
+        var form = document.getElementById('form-delete-transaction');
+        var disp = document.getElementById('delete-transaction-member-display');
+        var inp = document.getElementById('delete-transaction-confirm-input');
+        var url = btn.getAttribute('data-delete-url');
+        if (!m || !form || !disp || !inp || !url) return;
+        deleteTransactionTargetMemberName = btn.getAttribute('data-tx-member') || '';
+        disp.textContent = deleteTransactionTargetMemberName;
+        form.setAttribute('action', url);
+        inp.value = '';
+        updateDeleteTransactionSubmitState();
+        m.hidden = false;
+        document.body.classList.add('modal-open');
+        btn.setAttribute('aria-expanded', 'true');
+        btn.classList.add('is-active');
+        setTimeout(function () { inp.focus(); }, 0);
+      }
+      function closeDeleteTransactionModal() {
+        var m = document.getElementById('modal-delete-transaction');
+        if (!m || m.hidden) return;
+        var btn = document.querySelector('.btn-tx-delete.is-active');
+        m.hidden = true;
+        document.body.classList.remove('modal-open');
+        deleteTransactionTargetMemberName = '';
+        var inp = document.getElementById('delete-transaction-confirm-input');
+        if (inp) inp.value = '';
+        updateDeleteTransactionSubmitState();
+        if (btn) {
+          btn.setAttribute('aria-expanded', 'false');
+          btn.classList.remove('is-active');
+          btn.focus();
+        }
+      }
+      function submitDeleteTransactionIfAllowed(ev) {
+        if (!deleteTransactionMemberMatchesInput()) {
+          ev.preventDefault();
+          return false;
+        }
+        return true;
+      }
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var mtx = document.getElementById('modal-delete-transaction');
+        if (mtx && !mtx.hidden) {
+          closeDeleteTransactionModal();
+          return;
+        }
+        var md = document.getElementById('modal-delete-member');
+        if (md && !md.hidden) {
+          closeDeleteMemberModal();
+          return;
+        }
+        var m = document.getElementById('modal-add-member');
+        if (!m || m.hidden) return;
+        closeAddMemberModal();
+      });
+    </script>
+
+    {{if .Members}}
+    <div class="tx-action-row">
+      <button class="btn-tx btn-tx-in" onclick="openDepositModal()" aria-haspopup="dialog" aria-controls="modal-deposit">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v14M5 10l7 7 7-7"/>
+          <path d="M3 21h18"/>
+        </svg>
+        <span>Deposit</span>
+      </button>
+      <button class="btn-tx btn-tx-out" onclick="openWithdrawModal()" aria-haspopup="dialog" aria-controls="modal-withdraw">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21V7M5 14l7-7 7 7"/>
+          <path d="M3 3h18"/>
+        </svg>
+        <span>Withdraw</span>
+      </button>
+    </div>
+    {{end}}
+
+    <div class="grid two charts-row">
+      <div class="card chart-island">
+        <h2>Equity</h2>
+        <p class="muted" style="font-size:0.8rem;margin:-0.35rem 0 1rem">Who owns the pool (new capital only).</p>
+        {{if .HasEquityChart}}
+        <div class="chart-wrap">
+          <canvas id="chart-equity" width="280" height="260" aria-label="Equity by member"></canvas>
+        </div>
+        {{else}}
+        <p class="muted chart-island-empty">New-capital deposits build shares; chart appears when there is positive equity.</p>
+        {{end}}
+      </div>
+
+      <div class="card chart-island">
+        <h2>Cash custody</h2>
+        <p class="muted" style="font-size:0.8rem;margin:-0.35rem 0 1rem">Cash in the wallet vs held outside from borrows.</p>
+        {{if .HasCustodyChart}}
+        <div class="chart-wrap">
+          <canvas id="chart-custody" width="280" height="260" aria-label="Cash custody"></canvas>
+        </div>
+        {{else}}
+        <p class="muted chart-island-empty">No cash in the pool yet.</p>
+        {{end}}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tx-history-head">
+        <h2>Transaction history</h2>
+        {{if gt .TxTotalCount 0}}<span class="tx-count">{{.TxTotalCount}} total</span>{{end}}
+      </div>
+      {{if .Transactions}}
+      <div class="tx-history-wrap">
+        <table class="tx-history-table">
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Member</th>
+              <th scope="col">Type</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Note</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tx-tbody">
+            {{range .Transactions}}
+            <tr>
+              <td class="muted">{{shortTime .CreatedAt}}</td>
+              <td>{{.MemberName}}</td>
+              <td>
+                {{if eq .Type "deposit"}}<span class="pill dep">Deposit</span>{{end}}
+                {{if eq .Type "return"}}<span class="pill ret">Return</span>{{end}}
+                {{if eq .Type "borrow"}}<span class="pill brw">Borrow</span>{{end}}
+                {{if eq .Type "withdraw"}}<span class="pill wdr">Withdraw</span>{{end}}
+              </td>
+              <td>{{money .Amount}}</td>
+              <td class="muted">{{if .Note}}{{.Note}}{{else}}—{{end}}</td>
+              <td class="td-actions">
+                <span class="tx-row-actions">
+                  <button type="button" class="btn-member-edit"
+                    data-tx-id="{{.ID}}"
+                    data-tx-type="{{.Type}}"
+                    data-tx-member="{{.MemberName}}"
+                    data-tx-when="{{shortTime .CreatedAt}}"
+                    data-tx-amount="{{plainAmount .Amount}}"
+                    data-tx-note="{{.Note}}"
+                    onclick="openEditTxModal(this)">Edit</button>
+                  <button type="button" class="btn btn-sm btn-del btn-tx-delete" onclick="openDeleteTransactionModal(this)"
+                    data-delete-url="/wallets/{{$.Wallet.ID}}/transactions/{{.ID}}/delete"
+                    data-tx-member="{{.MemberName}}"
+                    aria-expanded="false" aria-haspopup="dialog" aria-controls="modal-delete-transaction">Delete</button>
+                </span>
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{if gt .TxTotalPages 1}}
+      <div id="tx-sentinel" class="tx-sentinel" aria-hidden="true"></div>
+      <div id="tx-loader" class="tx-loader" hidden aria-label="Loading more transactions">
+        <span class="tx-loader-dot"></span><span class="tx-loader-dot"></span><span class="tx-loader-dot"></span>
+      </div>
+      {{end}}
+
+      <div id="modal-edit-tx" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-edit-tx-title">
+        <div class="modal-backdrop" onclick="closeEditTxModal()"></div>
+        <div class="modal-dialog">
+          <div class="modal-header">
+            <h2 id="modal-edit-tx-title" class="modal-title">Edit transaction</h2>
+            <button type="button" class="btn-icon-close" onclick="closeEditTxModal()" aria-label="Close">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <p class="modal-description">Changing the amount updates the ledger from this point forward. The same rules apply as when the entry was first recorded.</p>
+          <div class="modal-form">
+            <input type="hidden" id="edit-tx-id" value="">
+            <p class="tx-edit-readonly"><span class="muted">When</span> <span id="edit-tx-when"></span></p>
+            <p class="tx-edit-readonly"><span class="muted">Member</span> <span id="edit-tx-member"></span></p>
+            <p class="tx-edit-readonly"><span class="muted">Type</span> <span id="edit-tx-type-pill"></span></p>
+            <label for="edit-tx-amount">Amount</label>
+            <input type="number" id="edit-tx-amount" class="modal-input" min="0.01" step="0.01" autocomplete="off">
+            <label for="edit-tx-note">Note <span class="modal-label-hint">(optional)</span></label>
+            <textarea id="edit-tx-note" class="modal-textarea" placeholder="Context for this entry"></textarea>
+            <div class="modal-error" id="edit-tx-error" role="alert"></div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" onclick="closeEditTxModal()">Cancel</button>
+              <button type="button" id="edit-tx-submit" class="btn btn-primary" onclick="submitEditTx()">Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <script>
+        (function () {
+          var walletID = '{{.Wallet.ID}}';
+          var tbody = document.getElementById('tx-tbody');
+
+          var pillMap = {
+            deposit:  '<span class="pill dep">Deposit</span>',
+            'return': '<span class="pill ret">Return</span>',
+            borrow:   '<span class="pill brw">Borrow</span>',
+            withdraw: '<span class="pill wdr">Withdraw</span>'
+          };
+
+          function escapeHtml(s) {
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          }
+
+          function buildRow(tx) {
+            var tr = document.createElement('tr');
+            var td0 = document.createElement('td'); td0.className = 'muted'; td0.textContent = tx.when;
+            var td1 = document.createElement('td'); td1.textContent = tx.member_name;
+            var td2 = document.createElement('td'); td2.innerHTML = pillMap[tx.type] || escapeHtml(tx.type);
+            var td3 = document.createElement('td'); td3.textContent = tx.amount;
+            var td4 = document.createElement('td'); td4.className = 'muted'; td4.textContent = tx.note || '—';
+            var td5 = document.createElement('td'); td5.className = 'td-actions';
+            var wrap = document.createElement('span'); wrap.className = 'tx-row-actions';
+            var edit = document.createElement('button');
+            edit.type = 'button';
+            edit.className = 'btn-member-edit';
+            edit.textContent = 'Edit';
+            edit.setAttribute('data-tx-id', String(tx.id));
+            edit.setAttribute('data-tx-type', tx.type);
+            edit.setAttribute('data-tx-member', tx.member_name);
+            edit.setAttribute('data-tx-when', tx.when);
+            edit.setAttribute('data-tx-amount', tx.amount_plain != null && tx.amount_plain !== '' ? tx.amount_plain : String(tx.amount_value));
+            edit.setAttribute('data-tx-note', tx.note || '');
+            edit.addEventListener('click', function () { openEditTxModal(edit); });
+            wrap.appendChild(edit);
+            var del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn btn-sm btn-del btn-tx-delete';
+            del.textContent = 'Delete';
+            del.setAttribute('data-delete-url', '/wallets/' + walletID + '/transactions/' + tx.id + '/delete');
+            del.setAttribute('data-tx-member', tx.member_name || '');
+            del.setAttribute('aria-expanded', 'false');
+            del.setAttribute('aria-haspopup', 'dialog');
+            del.setAttribute('aria-controls', 'modal-delete-transaction');
+            del.addEventListener('click', function () { openDeleteTransactionModal(del); });
+            wrap.appendChild(del);
+            td5.appendChild(wrap);
+            tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4); tr.appendChild(td5);
+            return tr;
+          }
+
+          window.openEditTxModal = function (btn) {
+            if (!btn) return;
+            var m = document.getElementById('modal-edit-tx');
+            if (!m) return;
+            document.getElementById('edit-tx-id').value = btn.getAttribute('data-tx-id') || '';
+            document.getElementById('edit-tx-when').textContent = btn.getAttribute('data-tx-when') || '';
+            document.getElementById('edit-tx-member').textContent = btn.getAttribute('data-tx-member') || '';
+            var typ = btn.getAttribute('data-tx-type') || '';
+            document.getElementById('edit-tx-type-pill').innerHTML = pillMap[typ] || escapeHtml(typ);
+            document.getElementById('edit-tx-amount').value = btn.getAttribute('data-tx-amount') || '';
+            document.getElementById('edit-tx-note').value = btn.getAttribute('data-tx-note') || '';
+            var err = document.getElementById('edit-tx-error');
+            err.textContent = ''; err.classList.remove('is-visible');
+            m.hidden = false;
+            document.body.classList.add('modal-open');
+            setTimeout(function () { document.getElementById('edit-tx-amount').focus(); }, 0);
+          };
+
+          window.closeEditTxModal = function () {
+            var m = document.getElementById('modal-edit-tx');
+            if (!m || m.hidden) return;
+            m.hidden = true;
+            document.body.classList.remove('modal-open');
+          };
+
+          window.submitEditTx = async function () {
+            var id = document.getElementById('edit-tx-id').value;
+            var amt = parseFloat(document.getElementById('edit-tx-amount').value);
+            var note = document.getElementById('edit-tx-note').value;
+            var errEl = document.getElementById('edit-tx-error');
+            var submitBtn = document.getElementById('edit-tx-submit');
+            errEl.textContent = ''; errEl.classList.remove('is-visible');
+            if (!id || isNaN(amt) || amt <= 0) {
+              errEl.textContent = 'Enter a valid amount greater than zero.';
+              errEl.classList.add('is-visible');
+              return;
+            }
+            submitBtn.disabled = true;
+            try {
+              var resp = await fetch('/wallets/' + walletID + '/transactions/' + id, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ amount: amt, note: note.trim() })
+              });
+              var data = await resp.json();
+              if (data.error) {
+                errEl.textContent = data.error;
+                errEl.classList.add('is-visible');
+                return;
+              }
+              window.location.reload();
+            } catch (e) {
+              errEl.textContent = 'Network error — please try again.';
+              errEl.classList.add('is-visible');
+            } finally {
+              submitBtn.disabled = false;
+            }
+          };
+
+          document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return;
+            var mtx = document.getElementById('modal-delete-transaction');
+            if (mtx && !mtx.hidden) {
+              closeDeleteTransactionModal();
+              return;
+            }
+            var m = document.getElementById('modal-edit-tx');
+            if (m && !m.hidden) closeEditTxModal();
+          });
+
+          {{if gt .TxTotalPages 1}}
+          (function () {
+            var page = 1;
+            var totalPages = {{.TxTotalPages}};
+            var loading = false;
+            var sentinel = document.getElementById('tx-sentinel');
+            var loader = document.getElementById('tx-loader');
+            if (!sentinel || !loader) return;
+
+            async function loadNext() {
+              if (loading) return;
+              if (page >= totalPages) {
+                observer.disconnect();
+                return;
+              }
+              loading = true;
+              loader.hidden = false;
+              try {
+                var resp = await fetch('/wallets/' + walletID + '/transactions?page=' + (page + 1));
+                var data = await resp.json();
+                (data.transactions || []).forEach(function (tx) { tbody.appendChild(buildRow(tx)); });
+                page++;
+                if (page >= totalPages) {
+                  observer.disconnect();
+                  sentinel.hidden = true;
+                }
+              } catch (_) { /* retry on next intersection */ }
+              finally {
+                loading = false;
+                loader.hidden = true;
+              }
+            }
+
+            var observer = new IntersectionObserver(function (entries) {
+              if (entries[0].isIntersecting) loadNext();
+            }, { rootMargin: '120px' });
+
+            observer.observe(sentinel);
+          })();
+          {{end}}
+        })();
+      </script>
+      {{else}}
+      <p class="muted">No transactions yet.</p>
+      {{end}}
+    </div>
+  </div>
+
+  <div id="modal-add-member" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-add-member-title">
+    <div class="modal-backdrop" onclick="closeAddMemberModal()"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-add-member-title" class="modal-title">Add member</h2>
+        <button type="button" class="btn-icon-close" onclick="closeAddMemberModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p id="modal-member-description" class="modal-description">New members can deposit, borrow, return funds, and hold a share of this pool.</p>
+      <form id="modal-member-form" method="post" action="/wallets/{{.Wallet.ID}}/members" class="modal-form" data-action-add="/wallets/{{.Wallet.ID}}/members" data-members-base="/wallets/{{.Wallet.ID}}/members">
+        <label for="mname">Display name</label>
+        <input type="text" id="mname" name="name" placeholder="e.g. Alex Chen" required autocomplete="off">
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeAddMemberModal()">Cancel</button>
+          <button type="submit" id="modal-member-submit" class="btn btn-primary">Add member</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-delete-transaction" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-transaction-title">
+    <div class="modal-backdrop" onclick="closeDeleteTransactionModal()"></div>
+    <div class="modal-dialog modal-dialog-danger">
+      <div class="modal-header">
+        <h2 id="modal-delete-transaction-title" class="modal-title">Delete transaction</h2>
+        <button type="button" class="btn-icon-close" onclick="closeDeleteTransactionModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-description">This permanently removes the transaction. Balances will be recalculated as if it never happened. This cannot be undone.</p>
+      <p class="modal-description modal-delete-confirm-prompt">Type <span class="modal-delete-confirm-name" id="delete-transaction-member-display"></span> to confirm.</p>
+      <form method="post" action="" class="modal-form" id="form-delete-transaction" onsubmit="return submitDeleteTransactionIfAllowed(event)">
+        <label for="delete-transaction-confirm-input">Member name</label>
+        <input type="text" id="delete-transaction-confirm-input" autocomplete="off" aria-describedby="delete-transaction-member-display" oninput="updateDeleteTransactionSubmitState()">
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeDeleteTransactionModal()">Cancel</button>
+          <button type="submit" class="btn btn-danger" id="delete-transaction-submit" disabled aria-disabled="true">Delete transaction</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-delete-member" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-member-title">
+    <div class="modal-backdrop" onclick="closeDeleteMemberModal()"></div>
+    <div class="modal-dialog modal-dialog-danger">
+      <div class="modal-header">
+        <h2 id="modal-delete-member-title" class="modal-title">Delete member</h2>
+        <button type="button" class="btn-icon-close" onclick="closeDeleteMemberModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-description">This permanently removes the member and every transaction tied to them. Pool totals will be recalculated from the remaining ledger. This cannot be undone.</p>
+      <p class="modal-description modal-delete-confirm-prompt">Type <span class="modal-delete-confirm-name" id="delete-member-name-display"></span> to confirm.</p>
+      <form method="post" action="" class="modal-form" id="form-delete-member" onsubmit="return submitDeleteMemberIfAllowed(event)">
+        <label for="delete-member-confirm-input">Member name</label>
+        <input type="text" id="delete-member-confirm-input" autocomplete="off" aria-describedby="delete-member-name-display" oninput="updateDeleteMemberSubmitState()">
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeDeleteMemberModal()">Cancel</button>
+          <button type="submit" class="btn btn-danger" id="delete-member-submit" disabled aria-disabled="true">Delete member</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-deposit" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-deposit-title">
+    <div class="modal-backdrop" onclick="closeDepositModal()"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-deposit-title" class="modal-title">Deposit</h2>
+        <button type="button" class="btn-icon-close" onclick="closeDepositModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-form">
+        <label id="deposit-member-label">Member</label>
+        <div class="modal-member-select" id="deposit-member-wrap">
+          <input type="hidden" id="deposit-member" value="{{if .Members}}{{(index .Members 0).ID}}{{end}}">
+          <button type="button" class="modal-member-select-trigger" id="deposit-member-trigger"
+            aria-haspopup="listbox" aria-expanded="false" aria-controls="deposit-member-menu"
+            aria-labelledby="deposit-member-label deposit-member-value">
+            <span class="modal-member-select-value" id="deposit-member-value">{{if .Members}}{{(index .Members 0).Name}}{{end}}</span>
+            <span class="modal-member-select-chevron" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </span>
+          </button>
+          <ul class="modal-member-select-menu" id="deposit-member-menu" role="listbox" hidden>
+            {{range $i, $m := .Members}}
+            <li role="option" class="modal-member-select-option" data-value="{{$m.ID}}" tabindex="-1"{{if eq $i 0}} aria-selected="true"{{end}}>{{$m.Name}}</li>
+            {{end}}
+          </ul>
+        </div>
+        <div class="tx-option-cards" id="deposit-options">
+          <button type="button" class="tx-option-card is-selected" data-type="deposit" onclick="selectTxOption('deposit','deposit')">
+            <span class="tx-option-label">New capital</span>
+            <span class="tx-option-desc">Adds to your share of the pool</span>
+          </button>
+          <button type="button" class="tx-option-card" data-type="return" onclick="selectTxOption('deposit','return')">
+            <span class="tx-option-label">Repay borrow</span>
+            <span class="tx-option-desc">Cash back, share unchanged</span>
+          </button>
+        </div>
+        <label for="deposit-amount">Amount</label>
+        <input type="number" id="deposit-amount" class="modal-input" min="0.01" step="0.01" placeholder="0.00" autocomplete="off">
+        <label for="deposit-note">Note <span class="modal-label-hint">(optional)</span></label>
+        <textarea id="deposit-note" class="modal-textarea" placeholder="Context for this entry"></textarea>
+        <div class="modal-error" id="deposit-error" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeDepositModal()">Cancel</button>
+          <button type="button" id="deposit-submit" class="btn btn-primary" onclick="submitTxModal('deposit')">Deposit</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-withdraw" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-withdraw-title">
+    <div class="modal-backdrop" onclick="closeWithdrawModal()"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-withdraw-title" class="modal-title">Withdraw</h2>
+        <button type="button" class="btn-icon-close" onclick="closeWithdrawModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-form">
+        <label id="withdraw-member-label">Member</label>
+        <div class="modal-member-select" id="withdraw-member-wrap">
+          <input type="hidden" id="withdraw-member" value="{{if .Members}}{{(index .Members 0).ID}}{{end}}">
+          <button type="button" class="modal-member-select-trigger" id="withdraw-member-trigger"
+            aria-haspopup="listbox" aria-expanded="false" aria-controls="withdraw-member-menu"
+            aria-labelledby="withdraw-member-label withdraw-member-value">
+            <span class="modal-member-select-value" id="withdraw-member-value">{{if .Members}}{{(index .Members 0).Name}}{{end}}</span>
+            <span class="modal-member-select-chevron" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </span>
+          </button>
+          <ul class="modal-member-select-menu" id="withdraw-member-menu" role="listbox" hidden>
+            {{range $i, $m := .Members}}
+            <li role="option" class="modal-member-select-option" data-value="{{$m.ID}}" tabindex="-1"{{if eq $i 0}} aria-selected="true"{{end}}>{{$m.Name}}</li>
+            {{end}}
+          </ul>
+        </div>
+        <div class="tx-option-cards" id="withdraw-options">
+          <button type="button" class="tx-option-card is-selected" data-type="borrow" onclick="selectTxOption('withdraw','borrow')">
+            <span class="tx-option-label">Borrow</span>
+            <span class="tx-option-desc">Take cash, share unchanged</span>
+          </button>
+          <button type="button" class="tx-option-card" data-type="withdraw" onclick="selectTxOption('withdraw','withdraw')">
+            <span class="tx-option-label">Permanent withdraw</span>
+            <span class="tx-option-desc">Redeem your share from the pool</span>
+          </button>
+        </div>
+        <label for="withdraw-amount">Amount</label>
+        <input type="number" id="withdraw-amount" class="modal-input" min="0.01" step="0.01" placeholder="0.00" autocomplete="off">
+        <label for="withdraw-note">Note <span class="modal-label-hint">(optional)</span></label>
+        <textarea id="withdraw-note" class="modal-textarea" placeholder="Context for this entry"></textarea>
+        <div class="modal-error" id="withdraw-error" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeWithdrawModal()">Cancel</button>
+          <button type="button" id="withdraw-submit" class="btn btn-primary" onclick="submitTxModal('withdraw')">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var walletID = '{{.Wallet.ID}}';
+      var txState = { deposit: 'deposit', withdraw: 'borrow' };
+
+      function memberSelectClose(prefix) {
+        var menu = document.getElementById(prefix + '-member-menu');
+        var tr = document.getElementById(prefix + '-member-trigger');
+        if (menu) menu.hidden = true;
+        if (tr) {
+          tr.setAttribute('aria-expanded', 'false');
+          tr.classList.remove('is-open');
+        }
+      }
+
+      function memberSelectOpen(prefix) {
+        memberSelectClose('deposit');
+        memberSelectClose('withdraw');
+        var menu = document.getElementById(prefix + '-member-menu');
+        var tr = document.getElementById(prefix + '-member-trigger');
+        if (!menu || !tr) return;
+        menu.hidden = false;
+        tr.setAttribute('aria-expanded', 'true');
+        tr.classList.add('is-open');
+      }
+
+      function memberSelectToggle(prefix) {
+        var menu = document.getElementById(prefix + '-member-menu');
+        if (!menu) return;
+        if (menu.hidden) memberSelectOpen(prefix);
+        else memberSelectClose(prefix);
+      }
+
+      function memberSelectChoose(prefix, li) {
+        if (!li) return;
+        document.getElementById(prefix + '-member').value = li.getAttribute('data-value') || '';
+        document.getElementById(prefix + '-member-value').textContent = li.textContent || '';
+        var menu = document.getElementById(prefix + '-member-menu');
+        if (menu) {
+          menu.querySelectorAll('.modal-member-select-option').forEach(function (o) {
+            o.removeAttribute('aria-selected');
+          });
+        }
+        li.setAttribute('aria-selected', 'true');
+        memberSelectClose(prefix);
+      }
+
+      function wireMemberSelect(prefix) {
+        var wrap = document.getElementById(prefix + '-member-wrap');
+        if (!wrap) return;
+        var tr = wrap.querySelector('.modal-member-select-trigger');
+        if (tr) {
+          tr.addEventListener('click', function (e) {
+            e.stopPropagation();
+            memberSelectToggle(prefix);
+          });
+        }
+        wrap.querySelectorAll('.modal-member-select-option').forEach(function (li) {
+          li.addEventListener('click', function (e) {
+            e.stopPropagation();
+            memberSelectChoose(prefix, li);
+          });
+        });
+      }
+      wireMemberSelect('deposit');
+      wireMemberSelect('withdraw');
+
+      document.addEventListener('click', function () {
+        memberSelectClose('deposit');
+        memberSelectClose('withdraw');
+      });
+
+      function openTxModal(id, focusID) {
+        var m = document.getElementById(id);
+        if (!m) return;
+        m.hidden = false;
+        document.body.classList.add('modal-open');
+        setTimeout(function () {
+          var el = document.getElementById(focusID);
+          if (el) el.focus();
+        }, 0);
+      }
+
+      function closeTxModal(id) {
+        var m = document.getElementById(id);
+        if (!m || m.hidden) return;
+        memberSelectClose('deposit');
+        memberSelectClose('withdraw');
+        m.hidden = true;
+        if (document.querySelectorAll('.modal:not([hidden])').length === 0) {
+          document.body.classList.remove('modal-open');
+        }
+      }
+
+      window.openDepositModal = function () {
+        memberSelectClose('deposit');
+        memberSelectClose('withdraw');
+        selectTxOption('deposit', 'deposit');
+        clearTxError('deposit');
+        document.getElementById('deposit-amount').value = '';
+        document.getElementById('deposit-note').value = '';
+        openTxModal('modal-deposit', 'deposit-amount');
+      };
+      window.closeDepositModal = function () { closeTxModal('modal-deposit'); };
+
+      window.openWithdrawModal = function () {
+        memberSelectClose('deposit');
+        memberSelectClose('withdraw');
+        selectTxOption('withdraw', 'borrow');
+        clearTxError('withdraw');
+        document.getElementById('withdraw-amount').value = '';
+        document.getElementById('withdraw-note').value = '';
+        openTxModal('modal-withdraw', 'withdraw-amount');
+      };
+      window.closeWithdrawModal = function () { closeTxModal('modal-withdraw'); };
+
+      window.selectTxOption = function (modal, type) {
+        txState[modal] = type;
+        document.querySelectorAll('#' + modal + '-options .tx-option-card').forEach(function (c) {
+          c.classList.toggle('is-selected', c.getAttribute('data-type') === type);
+        });
+      };
+
+      function clearTxError(modal) {
+        var el = document.getElementById(modal + '-error');
+        if (el) { el.textContent = ''; el.classList.remove('is-visible'); }
+      }
+
+      function showTxError(modal, msg) {
+        var el = document.getElementById(modal + '-error');
+        if (el) { el.textContent = msg; el.classList.add('is-visible'); }
+      }
+
+      window.submitTxModal = async function (modal) {
+        var memberEl = document.getElementById(modal + '-member');
+        var amountEl = document.getElementById(modal + '-amount');
+        var noteEl   = document.getElementById(modal + '-note');
+        var submitBtn = document.getElementById(modal + '-submit');
+        clearTxError(modal);
+
+        var memberID = memberEl ? parseInt(memberEl.value, 10) : 0;
+        var amount   = amountEl ? parseFloat(amountEl.value) : 0;
+        var note     = noteEl ? noteEl.value.trim() : '';
+
+        if (!memberID || isNaN(amount) || amount <= 0) {
+          showTxError(modal, 'Enter a valid amount greater than zero.');
+          return;
+        }
+
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          var resp = await fetch('/wallets/' + walletID + '/transactions/json', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ member_id: memberID, type: txState[modal], amount: amount, note: note })
+          });
+          var data = await resp.json();
+          if (data.error) { showTxError(modal, data.error); return; }
+          window.location.reload();
+        } catch (e) {
+          showTxError(modal, 'Network error — please try again.');
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      };
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          var dMenu = document.getElementById('deposit-member-menu');
+          var wMenu = document.getElementById('withdraw-member-menu');
+          if (dMenu && !dMenu.hidden) {
+            e.preventDefault();
+            memberSelectClose('deposit');
+            return;
+          }
+          if (wMenu && !wMenu.hidden) {
+            e.preventDefault();
+            memberSelectClose('withdraw');
+            return;
+          }
+          if (!document.getElementById('modal-deposit').hidden)  { closeDepositModal();  return; }
+          if (!document.getElementById('modal-withdraw').hidden) { closeWithdrawModal(); return; }
+        }
+        if (e.key === 'Enter') {
+          if (!document.getElementById('modal-deposit').hidden)  { e.preventDefault(); submitTxModal('deposit');  return; }
+          if (!document.getElementById('modal-withdraw').hidden) { e.preventDefault(); submitTxModal('withdraw'); return; }
+        }
+      });
+    })();
+  </script>
+
+  {{if or .HasEquityChart .HasCustodyChart}}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    (function () {
+      const colors = ['#3d8bfd', '#3ecf8e', '#f0b429', '#a78bfa', '#f56565', '#22d3ee', '#fb923c'];
+      function doughnut(canvasId, payload) {
+        const ctx = document.getElementById(canvasId);
+        if (!ctx || !payload || !payload.labels || !payload.labels.length) return;
+        new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: payload.labels,
+            datasets: [{
+              data: payload.data,
+              backgroundColor: payload.labels.map((_, i) => colors[i % colors.length]),
+              borderWidth: 0,
+            }],
+          },
+          options: {
+            plugins: {
+              legend: { position: 'bottom', labels: { color: '#8b9cb3', boxWidth: 12, font: { size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    const v = ctx.raw;
+                    const t = typeof v === 'number'
+                      ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                      : String(v);
+                    const sum = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0);
+                    const pct = sum > 0 && typeof v === 'number' ? ' (' + ((v / sum) * 100).toFixed(1) + '%)' : '';
+                    return (ctx.label ? ctx.label + ': ' : '') + t + pct;
+                  }
+                }
+              }
+            },
+          },
+        });
+      }
+      {{if .HasEquityChart}}doughnut('chart-equity', {{.EquityJSON}});{{end}}
+      {{if .HasCustodyChart}}doughnut('chart-custody', {{.CustodyJSON}});{{end}}
+    })();
+  </script>
+  {{end}}
+</body>
+</html>

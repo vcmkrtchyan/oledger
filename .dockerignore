@@ -1,0 +1,7 @@
+.idea
+*.db
+.git
+Dockerfile*
+.dockerignore
+*.md
+**/*_test.go

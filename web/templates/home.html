@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · Oledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <span class="brand">Oledger</span>
+      <form method="post" action="/logout" style="margin:0">
+        <button type="submit" class="btn btn-ghost">Sign out</button>
+      </form>
+    </header>
+
+    {{if .Err}}<div class="error">{{.Err}}</div>{{end}}
+
+    <section class="members-section">
+      <div class="card members-roster">
+        <div class="members-roster-head">
+          <div class="members-roster-head-text">
+            <h2>Wallets</h2>
+          </div>
+          <div class="wallet-list-actions">
+            <button type="button" class="btn-add-member" onclick="openImportWalletModal()" aria-expanded="false" aria-haspopup="dialog" aria-controls="modal-import-wallet" title="Import wallet from Excel" aria-label="Import wallet from Excel">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </button>
+            <button type="button" class="btn-add-member" onclick="openNewWalletModal()" aria-expanded="false" aria-haspopup="dialog" aria-controls="modal-new-wallet" title="New wallet" aria-label="New wallet">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        {{if .Wallets}}
+        <ul class="wallet-list">
+          {{range .Wallets}}
+          <li class="wallet-list-item">
+            <a href="/wallets/{{.ID}}" class="wallet-list-link">{{.Name}}</a>
+            <div class="wallet-list-item-actions">
+              <a class="btn-wallet-export" href="/wallets/{{.ID}}/export" title="Export wallet to Excel" aria-label="Export wallet to Excel">
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </a>
+              <button type="button" class="btn-member-edit btn-wallet-edit" onclick="openEditWalletModal(this)" data-wallet-id="{{.ID}}" data-wallet-name="{{.Name}}" aria-expanded="false" aria-haspopup="dialog" aria-controls="modal-edit-wallet">Edit</button>
+              <button type="button" class="btn btn-sm btn-del btn-wallet-delete" onclick="openDeleteWalletModal(this)" data-wallet-id="{{.ID}}" data-wallet-name="{{.Name}}" aria-expanded="false" aria-haspopup="dialog" aria-controls="modal-delete-wallet">Delete</button>
+            </div>
+          </li>
+          {{end}}
+        </ul>
+        {{else}}
+        <p class="muted members-empty">No wallets yet — click <strong>+</strong> above to create one.</p>
+        {{end}}
+      </div>
+    </section>
+  </div>
+
+  <div id="modal-new-wallet" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-new-wallet-title">
+    <div class="modal-backdrop" onclick="closeNewWalletModal()"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-new-wallet-title" class="modal-title">New wallet</h2>
+        <button type="button" class="btn-icon-close" onclick="closeNewWalletModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-description">Each wallet has its own members, ledger, and balances.</p>
+      <form method="post" action="/wallets" class="modal-form" id="form-new-wallet">
+        <label for="wallet-name">Name</label>
+        <input type="text" id="wallet-name" name="name" placeholder="e.g. Household fund" required autocomplete="off">
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeNewWalletModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create wallet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-import-wallet" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-import-wallet-title">
+    <div class="modal-backdrop" onclick="closeImportWalletModal()"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-import-wallet-title" class="modal-title">Import wallet</h2>
+        <button type="button" class="btn-icon-close" onclick="closeImportWalletModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-description">Upload an .xlsx exported from Oledger. A new wallet is created using the file name (without extension), and the full ledger is replayed in time order.</p>
+      <form method="post" action="/wallets/import" enctype="multipart/form-data" class="modal-form" id="form-import-wallet">
+        <label for="import-wallet-file">Excel file (.xlsx)</label>
+        <input type="file" id="import-wallet-file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeImportWalletModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Import</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-edit-wallet" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-edit-wallet-title">
+    <div class="modal-backdrop" onclick="closeEditWalletModal()"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-edit-wallet-title" class="modal-title">Edit wallet</h2>
+        <button type="button" class="btn-icon-close" onclick="closeEditWalletModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-description">This only changes the display name. Members and the ledger stay the same.</p>
+      <form method="post" action="" class="modal-form" id="form-edit-wallet">
+        <label for="edit-wallet-name-input">Name</label>
+        <input type="text" id="edit-wallet-name-input" name="name" required autocomplete="off">
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeEditWalletModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-delete-wallet" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-wallet-title">
+    <div class="modal-backdrop" onclick="closeDeleteWalletModal()"></div>
+    <div class="modal-dialog modal-dialog-danger">
+      <div class="modal-header">
+        <h2 id="modal-delete-wallet-title" class="modal-title">Delete wallet</h2>
+        <button type="button" class="btn-icon-close" onclick="closeDeleteWalletModal()" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-description">This permanently removes the wallet, all members, and every transaction. This cannot be undone.</p>
+      <p class="modal-description modal-delete-confirm-prompt">Type <span class="modal-delete-confirm-name" id="delete-wallet-name-display"></span> to confirm.</p>
+      <form method="post" action="" class="modal-form" id="form-delete-wallet" onsubmit="return submitDeleteWalletIfAllowed(event)">
+        <label for="delete-wallet-confirm-input">Wallet name</label>
+        <input type="text" id="delete-wallet-confirm-input" autocomplete="off" aria-describedby="delete-wallet-name-display">
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeDeleteWalletModal()">Cancel</button>
+          <button type="submit" class="btn btn-danger" id="delete-wallet-submit" disabled aria-disabled="true">Delete wallet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    var deleteWalletTargetName = '';
+
+    function openEditWalletModal(btn) {
+      var m = document.getElementById('modal-edit-wallet');
+      var form = document.getElementById('form-edit-wallet');
+      var inp = document.getElementById('edit-wallet-name-input');
+      if (!m || !form || !inp || !btn) return;
+      var id = btn.getAttribute('data-wallet-id');
+      var name = btn.getAttribute('data-wallet-name') || '';
+      form.setAttribute('action', '/wallets/' + id + '/rename');
+      inp.value = name;
+      m.hidden = false;
+      document.body.classList.add('modal-open');
+      btn.setAttribute('aria-expanded', 'true');
+      btn.classList.add('is-active');
+      setTimeout(function () { inp.focus(); }, 0);
+    }
+    function closeEditWalletModal() {
+      var m = document.getElementById('modal-edit-wallet');
+      if (!m || m.hidden) return;
+      var btn = document.querySelector('.btn-wallet-edit.is-active');
+      m.hidden = true;
+      document.body.classList.remove('modal-open');
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.remove('is-active');
+        btn.focus();
+      }
+    }
+    function deleteWalletNameMatchesInput() {
+      var inp = document.getElementById('delete-wallet-confirm-input');
+      if (!inp) return false;
+      return inp.value.trim() === (deleteWalletTargetName || '').trim();
+    }
+    function updateDeleteWalletSubmitState() {
+      var sub = document.getElementById('delete-wallet-submit');
+      var ok = deleteWalletNameMatchesInput();
+      if (sub) {
+        sub.disabled = !ok;
+        sub.setAttribute('aria-disabled', ok ? 'false' : 'true');
+      }
+    }
+    function openDeleteWalletModal(btn) {
+      var m = document.getElementById('modal-delete-wallet');
+      var form = document.getElementById('form-delete-wallet');
+      var disp = document.getElementById('delete-wallet-name-display');
+      var inp = document.getElementById('delete-wallet-confirm-input');
+      if (!m || !form || !disp || !inp || !btn) return;
+      var id = btn.getAttribute('data-wallet-id');
+      deleteWalletTargetName = btn.getAttribute('data-wallet-name') || '';
+      disp.textContent = deleteWalletTargetName;
+      form.setAttribute('action', '/wallets/' + id + '/delete');
+      inp.value = '';
+      updateDeleteWalletSubmitState();
+      m.hidden = false;
+      document.body.classList.add('modal-open');
+      btn.setAttribute('aria-expanded', 'true');
+      btn.classList.add('is-active');
+      setTimeout(function () { inp.focus(); }, 0);
+    }
+    function closeDeleteWalletModal() {
+      var m = document.getElementById('modal-delete-wallet');
+      if (!m || m.hidden) return;
+      var btn = document.querySelector('.btn-wallet-delete.is-active');
+      m.hidden = true;
+      document.body.classList.remove('modal-open');
+      deleteWalletTargetName = '';
+      var inp = document.getElementById('delete-wallet-confirm-input');
+      if (inp) inp.value = '';
+      updateDeleteWalletSubmitState();
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.remove('is-active');
+        btn.focus();
+      }
+    }
+    function submitDeleteWalletIfAllowed(ev) {
+      if (!deleteWalletNameMatchesInput()) {
+        ev.preventDefault();
+        return false;
+      }
+      return true;
+    }
+    function openImportWalletModal() {
+      var m = document.getElementById('modal-import-wallet');
+      var btns = document.querySelectorAll('.wallet-list-actions .btn-add-member');
+      if (!m) return;
+      m.hidden = false;
+      document.body.classList.add('modal-open');
+      if (btns[0]) {
+        btns[0].setAttribute('aria-expanded', 'true');
+        btns[0].classList.add('is-active');
+      }
+      setTimeout(function () {
+        var inp = document.getElementById('import-wallet-file');
+        if (inp) inp.focus();
+      }, 0);
+    }
+    function closeImportWalletModal() {
+      var m = document.getElementById('modal-import-wallet');
+      var btns = document.querySelectorAll('.wallet-list-actions .btn-add-member');
+      if (!m || m.hidden) return;
+      m.hidden = true;
+      document.body.classList.remove('modal-open');
+      if (btns[0]) {
+        btns[0].setAttribute('aria-expanded', 'false');
+        btns[0].classList.remove('is-active');
+        btns[0].focus();
+      }
+      var inp = document.getElementById('import-wallet-file');
+      if (inp) inp.value = '';
+    }
+    function openNewWalletModal() {
+      var m = document.getElementById('modal-new-wallet');
+      var btn = document.querySelector('.wallet-list-actions .btn-add-member:last-of-type');
+      if (!m) return;
+      m.hidden = false;
+      document.body.classList.add('modal-open');
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'true');
+        btn.classList.add('is-active');
+      }
+      setTimeout(function () {
+        var inp = document.getElementById('wallet-name');
+        if (inp) { inp.focus(); inp.select(); }
+      }, 0);
+    }
+    function closeNewWalletModal() {
+      var m = document.getElementById('modal-new-wallet');
+      var btn = document.querySelector('.wallet-list-actions .btn-add-member:last-of-type');
+      if (!m || m.hidden) return;
+      m.hidden = true;
+      document.body.classList.remove('modal-open');
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.classList.remove('is-active');
+        btn.focus();
+      }
+      var inp = document.getElementById('wallet-name');
+      if (inp) inp.value = '';
+    }
+    (function () {
+      var delInp = document.getElementById('delete-wallet-confirm-input');
+      if (delInp) delInp.addEventListener('input', updateDeleteWalletSubmitState);
+    })();
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var md = document.getElementById('modal-delete-wallet');
+      if (md && !md.hidden) {
+        closeDeleteWalletModal();
+        return;
+      }
+      var mw = document.getElementById('modal-edit-wallet');
+      if (mw && !mw.hidden) {
+        closeEditWalletModal();
+        return;
+      }
+      var mi = document.getElementById('modal-import-wallet');
+      if (mi && !mi.hidden) {
+        closeImportWalletModal();
+        return;
+      }
+      var m = document.getElementById('modal-new-wallet');
+      if (!m || m.hidden) return;
+      closeNewWalletModal();
+    });
+  </script>
+</body>
+</html>
